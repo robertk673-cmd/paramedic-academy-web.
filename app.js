@@ -42,14 +42,14 @@ function btn(text,fn,secondary=false){return `<button class="btn ${secondary?'se
 function back(){return `<div class="actions">${btn('← Games home','home',true)}</div>`}
 function home(){
  screen='home';
- shell(`<section class="hero"><div class="eyebrow">YOUR REVISION EMPORIUM</div><h2>Learn it. Understand it. Master the mechanism.</h2><p>Interactive games to practise mechanisms, sequences and clinical knowledge. Your scores stay on this device.</p><div class="stats"><div class="stat"><strong>${localStorage.paAnswered||0}</strong>Answers logged</div><div class="stat"><strong>${localStorage.paBest||0}</strong>Best timed score</div></div></section><h2 class="section-title">Choose a game</h2><section class="grid">${[['🧠','Quick-fire Quiz','Multiple-choice clinical knowledge','quiz'],['📝','Fill in the Blanks','Type the missing clinical term or phrase','cloze'],['🪜','Pathophysiology Ladder','Climb the board with correct answers','ladder'],['🔀','Complete the Pathway','Put pathological processes in sequence','pathway'],['🧩','Match the Mechanism','Pair each condition with its mechanism','match'],['⏱️','Beat the Clock','A 60-second knowledge sprint','clock']].map(x=>`<button class="game-card" data-game="${x[3]}"><span class="emoji">${x[0]}</span><h3>${x[1]}</h3><p>${x[2]}</p></button>`).join('')}</section>`)
+ shell(`<section class="hero"><div class="eyebrow">YOUR REVISION EMPORIUM</div><h2>Learn it. Understand it. Master the mechanism.</h2><p>Interactive games to practise mechanisms, sequences and clinical knowledge. Your scores stay on this device.</p><div class="stats"><div class="stat"><strong>${localStorage.paAnswered||0}</strong>Answers logged</div><div class="stat"><strong>${localStorage.paBest||0}</strong>Best timed score</div></div></section><h2 class="section-title">Choose a game</h2><section class="grid">${[['🧠','Quick-fire Quiz','Multiple-choice clinical knowledge','quiz'],['✍️','Fill in the Answer','Answer each question by typing the key term or phrase','cloze'],['🧩','Fill in the Blanks','Complete a statement by supplying the missing term','fillblank'],['🪜','Pathophysiology Ladder','Climb the board with correct answers','ladder'],['🔀','Complete the Pathway','Put pathological processes in sequence','pathway'],['🧩','Match the Mechanism','Pair each condition with its mechanism','match'],['⏱️','Beat the Clock','A 60-second knowledge sprint','clock']].map(x=>`<button class="game-card" data-game="${x[3]}"><span class="emoji">${x[0]}</span><h3>${x[1]}</h3><p>${x[2]}</p></button>`).join('')}</section>`)
 }
 function begin(g){
  game=g;idx=0;score=0;selected=null;answered=false;round=shuffle(bank);order=[];scoreThis=0;
  if(g==='pathway'){round=shuffle(pathways);roundOptions=shuffle(round[0].s)}
  if(g==='ladder'){position=1;ladderMessage=''}
  if(g==='clock'){clockScore=0;streak=0;clockEnd=Date.now()+60000}
- if(g==='cloze'){clozeAnswer='';clozeChecked=false}
+ if(g==='cloze'||g==='fillblank'){clozeAnswer='';clozeChecked=false}
  if(g==='match'){startMatch()}
  renderGame()
 }
@@ -62,6 +62,18 @@ function clozeView(){
  const q=round[idx%round.length],answer=q.a[q.c];
  const prompt=`${q.q.replace(/\?$/,'')}: <strong>□ □ □ □</strong>`;
  return `<div class="topline"><span class="eyebrow">${q.topic.toUpperCase()} · FILL THE GAP</span><span class="muted">${idx+1} / ${round.length}</span></div><div class="progress"><span style="width:${(idx+1)/round.length*100}%"></span></div><div class="question">${prompt}</div><p class="muted">Type the key term or phrase that answers the question.</p><form id="clozeForm" class="cloze-form"><input id="clozeInput" class="text-answer" type="text" autocomplete="off" autocapitalize="none" placeholder="Your answer…" value="${esc(clozeAnswer)}" ${clozeChecked?'disabled':''}><button class="btn" type="submit" ${clozeChecked?'disabled':''}>Check answer</button></form>${clozeChecked?`<div class="feedback ${isClozeCorrect(answer)?'':'bad'}"><b>${isClozeCorrect(answer)?'Correct!':'The expected answer is: '+esc(answer)}</b><p>${q.e}</p></div>${btn(idx===round.length-1?'Finish':'Next question →','next')}`:''}`
+}
+const blankTargets={
+'DKA':'Insulin deficiency','Sepsis':'dysregulated host response','Anaphylaxis':'cross-links IgE','Respiratory shunt':'unventilated alveoli','V/Q mismatch':'perfusion is reduced','ARDS':'Increased permeability','Asthma':'smooth-muscle constriction','COPD':'elastic recoil','Pulmonary embolism':'pulmonary arteries','Blood pressure':'vasoconstriction','Hypovolaemic shock':'venous return','Heart failure':'fluid retention','Atherosclerosis':'foam cells','Myocardial infarction':'electrically unstable','AKI':'reduced perfusion','Appendicitis':'Obstruction','AAA':'wall tension','Chronic hepatitis':'scar tissue','Cholecystitis':'Cystic duct obstruction','Ischaemic stroke':'Arterial occlusion','Neurogenic shock':'sympathetic vascular control','Addison’s disease':'cortisol','Epilepsy':'head injury'
+};
+function blankView(){
+ const q=round[idx%round.length];
+ const target=blankTargets[q.topic]||q.a[q.c];
+ let statement=q.e;
+ const at=statement.toLowerCase().indexOf(target.toLowerCase());
+ if(at>=0) statement=statement.slice(0,at)+'<span class="blank-slot">____________</span>'+statement.slice(at+target.length);
+ else statement=`${q.topic}: ${q.e} Key term: <span class="blank-slot">____________</span>`;
+ return `<div class="topline"><span class="eyebrow">${q.topic.toUpperCase()} · COMPLETE THE STATEMENT</span><span class="muted">${idx+1} / ${round.length}</span></div><div class="progress"><span style="width:${(idx+1)/round.length*100}%"></span></div><div class="question">${statement}</div><p class="muted">Type the missing word or phrase from the explanation.</p><form id="blankForm" class="cloze-form"><input id="blankInput" class="text-answer" type="text" autocomplete="off" placeholder="Missing word or phrase…" value="${esc(clozeAnswer)}" ${clozeChecked?'disabled':''}><button class="btn" type="submit" ${clozeChecked?'disabled':''}>Check answer</button></form>${clozeChecked?`<div class="feedback ${isClozeCorrect(target)?'':'bad'}"><b>${isClozeCorrect(target)?'Correct!':'Expected answer: '+esc(target)}</b><p>${q.e}</p></div>${btn(idx===round.length-1?'Finish':'Next statement →','next')}`:''}`
 }
 function norm(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 function isClozeCorrect(answer){return norm(clozeAnswer)===norm(answer)}
@@ -88,17 +100,18 @@ function matchView(){
 }
 function clockView(){
  let q=round[idx%round.length];
- return `<div class="stats"><div class="stat"><strong id="timeleft">60</strong>Seconds</div><div class="stat"><strong>${clockScore}</strong>Points</div><div class="stat"><strong>${streak}</strong>Streak</div></div><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice" data-choice="${i}">${esc(a)}</button>`).join('')}</div>`
+ return `<div class="stats"><div class="stat"><strong id="timeleft">${Math.max(0,Math.ceil((clockEnd-Date.now())/1000))}</strong>Seconds</div><div class="stat"><strong>${clockScore}</strong>Points</div><div class="stat"><strong>${streak}</strong>Streak</div></div><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice ${answered&&i===q.c?'correct':''} ${answered&&i===selected&&i!==q.c?'wrong':''}" data-choice="${i}" ${answered?'disabled':''}>${esc(a)}</button>`).join('')}</div>${answered?`<div class="feedback ${selected===q.c?'':'bad'}"><b>${selected===q.c?'Correct!':'Not quite.'}</b><p>${q.e}</p></div>${btn('Next question →','next')}`:''}`
 }
 function renderGame(){
  screen='game';let content='';
  if(game==='quiz')content=quizView();
  else if(game==='cloze')content=clozeView();
+ else if(game==='fillblank')content=blankView();
  else if(game==='match')content=matchView();
  else if(game==='pathway')content=pathwayView();
  else if(game==='ladder')content=ladderView();
  else if(game==='clock')content=clockView();
- shell(`<section class="panel"><div class="topline"><h2>${({quiz:'Quick-fire Quiz',cloze:'Fill in the Blanks',match:'Match the Mechanism',pathway:'Complete the Pathway',ladder:'Pathophysiology Ladder',clock:'Beat the Clock'})[game]}</h2>${btn('Exit','home',true)}</div>${content}${back()}</section>`)
+ shell(`<section class="panel"><div class="topline"><h2>${({quiz:'Quick-fire Quiz',cloze:'Fill in the Answer',fillblank:'Fill in the Blanks',match:'Match the Mechanism',pathway:'Complete the Pathway',ladder:'Pathophysiology Ladder',clock:'Beat the Clock'})[game]}</h2>${btn('Exit','home',true)}</div>${content}${back()}</section>`)
 }
 function finish(){
  if(game==='clock'){localStorage.paBest=Math.max(Number(localStorage.paBest||0),clockScore);shell(`<section class="panel"><h2>Time's up!</h2><div class="stat"><strong>${clockScore}</strong>Points</div><p>Final streak: ${streak}</p>${btn('Play again','replay')}${back()}</section>`)}
@@ -129,6 +142,7 @@ function handle(action){
 }
 app.addEventListener('submit',e=>{
  if(e.target.id==='clozeForm'){e.preventDefault();if(clozeChecked)return;clozeAnswer=document.getElementById('clozeInput').value;clozeChecked=true;record();if(isClozeCorrect(round[idx%round.length].a[round[idx%round.length].c]))score++;renderGame()}
+ if(e.target.id==='blankForm'){e.preventDefault();if(clozeChecked)return;clozeAnswer=document.getElementById('blankInput').value;clozeChecked=true;record();if(isClozeCorrect(blankTargets[round[idx%round.length].topic]||round[idx%round.length].a[round[idx%round.length].c]))score++;renderGame()}
 });
 app.addEventListener('click',e=>{
  let g=e.target.closest('[data-game]');if(g){begin(g.dataset.game);return}

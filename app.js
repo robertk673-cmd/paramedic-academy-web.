@@ -1,4 +1,3 @@
-const app=document.getElementById('app');
 const bank=[
 {topic:'DKA',q:'What is the initiating problem in diabetic ketoacidosis?',a:['Severe insulin deficiency','Excess aldosterone','Surfactant loss','Excess ADH'],c:0,e:'Insulin deficiency reduces cellular glucose uptake and promotes lipolysis and ketone production.'},
 {topic:'Sepsis',q:'What best describes the underlying process in sepsis?',a:['A localised allergic reaction','A dysregulated host response to infection','Isolated bronchoconstriction','Reduced surfactant production'],c:1,e:'Sepsis is a dysregulated host response to infection causing life-threatening organ dysfunction.'},
@@ -32,28 +31,115 @@ const pathways=[
 {t:'Myocardial infarction',s:['An atherosclerotic plaque ruptures','A thrombus forms and obstructs coronary blood flow','Myocardial ischaemia causes cellular injury','Prolonged ischaemia causes myocardial necrosis and electrical instability','VF or pulseless VT can cause loss of effective cardiac output'],e:'Plaque rupture can cause coronary thrombosis. Prolonged ischaemia causes cell death and electrical instability.'},
 {t:'Appendicitis',s:['The appendiceal lumen becomes obstructed','Mucus accumulates and pressure rises','Bacteria multiply within the obstructed appendix','Distension and inflammation impair local blood supply','Ischaemia and inflammation cause worsening abdominal pain'],e:'Obstruction traps contents and raises pressure. Bacterial proliferation and inflammation can impair local blood supply.'}
 ];
-let screen='home',game='',idx=0,score=0,selected=null,answered=false,order=[],round=[],position=1,clockEnd=0,clockTimer=null,streak=0,clockScore=0;
+
+const app=document.getElementById('app');
+let screen='home',game='',idx=0,score=0,selected=null,answered=false,order=[],round=[],position=1,clockEnd=0,streak=0,clockScore=0,scoreThis=0;
+let clozeAnswer='',clozeChecked=false,matchPairs=[],matchSelected=null,matchDone=new Set(),matchAttempts=0,ladderMessage='';
 const shuffle=a=>[...a].sort(()=>Math.random()-.5);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function shell(content){app.innerHTML=content}
 function btn(text,fn,secondary=false){return `<button class="btn ${secondary?'secondary':''}" data-act="${fn}">${text}</button>`}
-function home(){screen='home';shell(`<section class="hero"><div class="eyebrow">YOUR REVISION ARCADE</div><h2>Build confidence in clinical science.</h2><p>Short, interactive games to practise mechanisms, sequences and clinical knowledge. Your scores stay on this device.</p><div class="stats"><div class="stat"><strong>${localStorage.paAnswered||0}</strong>Answers logged</div><div class="stat"><strong>${localStorage.paBest||0}</strong>Best timed score</div></div></section><h2 class="section-title">Choose a game</h2><section class="grid">${[['🧠','Quick-fire Quiz','Multiple-choice clinical knowledge','quiz'],['📝','Fill in the Blanks','Complete the missing clinical phrase','cloze'],['🪜','Pathophysiology Ladder','Correct answers climb; wrong answers slide','ladder'],['🔀','Complete the Pathway','Put pathological processes in sequence','pathway'],['🧩','Match the Mechanism','Match a condition to its mechanism','match'],['⏱️','Beat the Clock','A 60-second knowledge sprint','clock']].map(x=>`<button class="game-card" data-game="${x[3]}"><span class="emoji">${x[0]}</span><h3>${x[1]}</h3><p>${x[2]}</p></button>`).join('')}</section>`)}
 function back(){return `<div class="actions">${btn('← Games home','home',true)}</div>`}
-function begin(g){game=g;idx=0;score=0;selected=null;answered=false;round=shuffle(bank);order=[];if(g==='pathway')round=shuffle(pathways);if(g==='ladder')position=1;if(g==='clock'){clockScore=0;streak=0;clockEnd=Date.now()+60000}renderGame()}
+function home(){
+ screen='home';
+ shell(`<section class="hero"><div class="eyebrow">YOUR REVISION EMPORIUM</div><h2>Learn it. Understand it. Master the mechanism.</h2><p>Interactive games to practise mechanisms, sequences and clinical knowledge. Your scores stay on this device.</p><div class="stats"><div class="stat"><strong>${localStorage.paAnswered||0}</strong>Answers logged</div><div class="stat"><strong>${localStorage.paBest||0}</strong>Best timed score</div></div></section><h2 class="section-title">Choose a game</h2><section class="grid">${[['🧠','Quick-fire Quiz','Multiple-choice clinical knowledge','quiz'],['📝','Fill in the Blanks','Type the missing clinical term or phrase','cloze'],['🪜','Pathophysiology Ladder','Climb the board with correct answers','ladder'],['🔀','Complete the Pathway','Put pathological processes in sequence','pathway'],['🧩','Match the Mechanism','Pair each condition with its mechanism','match'],['⏱️','Beat the Clock','A 60-second knowledge sprint','clock']].map(x=>`<button class="game-card" data-game="${x[3]}"><span class="emoji">${x[0]}</span><h3>${x[1]}</h3><p>${x[2]}</p></button>`).join('')}</section>`)
+}
+function begin(g){
+ game=g;idx=0;score=0;selected=null;answered=false;round=shuffle(bank);order=[];scoreThis=0;
+ if(g==='pathway'){round=shuffle(pathways);roundOptions=shuffle(round[0].s)}
+ if(g==='ladder'){position=1;ladderMessage=''}
+ if(g==='clock'){clockScore=0;streak=0;clockEnd=Date.now()+60000}
+ if(g==='cloze'){clozeAnswer='';clozeChecked=false}
+ if(g==='match'){startMatch()}
+ renderGame()
+}
 function record(){localStorage.paAnswered=Number(localStorage.paAnswered||0)+1}
-function quizView(){let q=round[idx%round.length];return `<div class="topline"><span class="eyebrow">${q.topic.toUpperCase()}</span><span class="muted">${idx+1} / ${round.length}</span></div><div class="progress"><span style="width:${(idx+1)/round.length*100}%"></span></div><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice ${answered&&i===q.c?'correct':''} ${answered&&i===selected&&i!==q.c?'wrong':''}" data-choice="${i}" ${answered?'disabled':''}>${esc(a)}</button>`).join('')}</div>${answered?`<div class="feedback ${selected===q.c?'':'bad'}"><b>${selected===q.c?'Correct!':'Not quite.'}</b><p>${q.e}</p></div>${btn(idx===round.length-1?'Finish':'Next question →','next')}`:''}`}
-function clozeView(){let q=round[idx%round.length],gap=q.a[q.c];return `<div class="eyebrow">${q.topic.toUpperCase()} · FILL THE GAP</div><div class="question">${q.q.replace(gap,'________')}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice ${answered&&i===q.c?'correct':''} ${answered&&i===selected&&i!==q.c?'wrong':''}" data-choice="${i}" ${answered?'disabled':''}>${esc(a)}</button>`).join('')}</div>${answered?`<div class="feedback"><b>${selected===q.c?'Correct!':'Answer: '+gap}</b><p>${q.e}</p></div>${btn(idx===round.length-1?'Finish':'Next question →','next')}`:''}`}
-function pathwayView(){let p=round[idx],opts=roundOptions;return `<div class="eyebrow">${p.t.toUpperCase()} · PATHWAY ${idx+1}/${round.length}</div><p>Tap each stage in the order you think it happens. Use ↑ and ↓ to rearrange.</p><div class="sequence-list">${order.map((v,i)=>`<div class="sequence-item"><b>${i+1}.</b><span>${esc(v)}</span><button data-move="${i}" ${answered?'disabled':''}>↑</button><button data-down="${i}" ${answered?'disabled':''}>↓</button></div>`).join('')}</div>${!answered?`<div class="choices" style="margin-top:14px">${opts.filter(x=>!order.includes(x)).map(x=>`<button class="choice" data-step="${esc(x)}">＋ ${esc(x)}</button>`).join('')}</div><div class="actions">${btn('Undo last','undo',true)}${btn('Check sequence','check')}</div>`:`<div class="feedback"><b>${scoreThis} / 5 positions correct</b><p>${p.e}</p><p><b>Correct sequence:</b><br>${p.s.map((x,i)=>`${i+1}. ${esc(x)}`).join('<br>')}</p></div>${btn(idx===round.length-1?'Finish':'Next pathway →','next')}`}`}
-let roundOptions=[],scoreThis=0;
-function renderGame(){screen='game';if(game==='pathway'&&round[idx]&&!roundOptions.length&&!answered)roundOptions=shuffle(round[idx].s);let content='';if(game==='quiz'||game==='match')content=quizView();else if(game==='cloze')content=clozeView();else if(game==='pathway')content=pathwayView();else if(game==='ladder')content=ladderView();else if(game==='clock')content=clockView();shell(`<section class="panel"><div class="topline"><h2>${({quiz:'Quick-fire Quiz',cloze:'Fill in the Blanks',match:'Match the Mechanism',pathway:'Complete the Pathway',ladder:'Pathophysiology Ladder',clock:'Beat the Clock'})[game]}</h2>${btn('Exit','home',true)}</div>${content}${back()}</section>`)}
-function ladderView(){let q=round[idx%round.length];return `<div class="stats"><div class="stat"><strong>${position}/36</strong>Board position</div><div class="stat"><strong>${score}</strong>Correct</div></div><div class="progress"><span style="width:${position/36*100}%"></span></div><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice ${answered&&i===q.c?'correct':''} ${answered&&i===selected&&i!==q.c?'wrong':''}" data-choice="${i}" ${answered?'disabled':''}>${esc(a)}</button>`).join('')}</div>${answered?`<div class="feedback"><b>${selected===q.c?'Correct — move forward two!':'Wrong — move back one.'}</b><p>${q.e}</p></div>${btn(position>=36?'Finish':'Next turn →','next')}`:''}`}
-function clockView(){let q=round[idx%round.length];return `<div class="stats"><div class="stat"><strong id="timeleft">60</strong>Seconds</div><div class="stat"><strong>${clockScore}</strong>Points</div><div class="stat"><strong>${streak}</strong>Streak</div></div><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice" data-choice="${i}" ${answered?'disabled':''}>${esc(a)}</button>`).join('')}</div>${answered?`<div class="feedback"><b>${selected===q.c?'Correct!':'Not quite.'}</b><p>${q.e}</p>${btn('Next →','next')}</div>`:''}`}
-function finish(){let pct=Math.round(score/Math.max(1,round.length)*100);if(game==='clock'){localStorage.paBest=Math.max(Number(localStorage.paBest||0),clockScore);shell(`<section class="panel"><h2>Time's up!</h2><div class="stat"><strong>${clockScore}</strong>Points</div><p>Best streak: ${streak}</p>${btn('Play again','replay')}${back()}</section>`)}else{shell(`<section class="panel"><h2>Challenge complete</h2><div class="stat"><strong>${score}/${round.length}</strong>Correct answers / marks</div><p>${pct}% score</p>${btn('Play again','replay')}${back()}</section>`)}}
-function choose(i){if(answered)return;selected=i;answered=true;record();let q=round[idx];if(i===q.c){score++;if(game==='ladder'){position=Math.min(36,position+2);if(position===36){finish();return}}if(game==='clock'){streak++;clockScore+=10+(streak%3===0?5:0)}}else {if(game==='clock')streak=0;if(game==='ladder')position=Math.max(1,position-1)}renderGame()}
-function next(){if(game==='clock'){if(Date.now()>=clockEnd){finish();return}idx++;selected=null;answered=false;round=round.concat(shuffle(bank));renderGame();return}if(idx>=round.length-1){finish();return}idx++;selected=null;answered=false;order=[];roundOptions=game==='pathway'?shuffle(round[idx].s):[];renderGame()}
-function startPath(){round=shuffle(pathways);idx=0;score=0;order=[];roundOptions=shuffle(round[0].s);answered=false;renderGame()}
-function handle(action){if(action==='home'){clearInterval(clockTimer);home()}if(action==='next')next();if(action==='replay')begin(game);if(action==='undo'){order.pop();renderGame()}if(action==='check'){if(order.length!==5)return;answered=true;scoreThis=order.reduce((n,x,i)=>n+(x===round[idx].s[i]?1:0),0);score+=scoreThis;renderGame()}}
-app.addEventListener('click',e=>{let g=e.target.closest('[data-game]');if(g){begin(g.dataset.game);if(game==='pathway')startPath();return}let a=e.target.closest('[data-act]');if(a){handle(a.dataset.act);return}let c=e.target.closest('[data-choice]');if(c){choose(Number(c.dataset.choice));return}let s=e.target.closest('[data-step]');if(s){order.push(s.dataset.step);renderGame();return}let up=e.target.closest('[data-move]');if(up){let i=+up.dataset.move;if(i>0)[order[i-1],order[i]]=[order[i],order[i-1]];renderGame();return}let dn=e.target.closest('[data-down]');if(dn){let i=+dn.dataset.down;if(i<order.length-1)[order[i+1],order[i]]=[order[i],order[i+1]];renderGame()}});
-setInterval(()=>{if(game==='clock'&&screen==='game'&&!answered){let el=document.getElementById('timeleft');if(el){let left=Math.max(0,Math.ceil((clockEnd-Date.now())/1000));el.textContent=left;if(left===0)finish()}}},250);
+function quizView(){
+ let q=round[idx%round.length];
+ return `<div class="topline"><span class="eyebrow">${q.topic.toUpperCase()}</span><span class="muted">${idx+1} / ${round.length}</span></div><div class="progress"><span style="width:${(idx+1)/round.length*100}%"></span></div><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice ${answered&&i===q.c?'correct':''} ${answered&&i===selected&&i!==q.c?'wrong':''}" data-choice="${i}" ${answered?'disabled':''}>${esc(a)}</button>`).join('')}</div>${answered?`<div class="feedback ${selected===q.c?'':'bad'}"><b>${selected===q.c?'Correct!':'Not quite.'}</b><p>${q.e}</p></div>${btn(idx===round.length-1?'Finish':'Next question →','next')}`:''}`
+}
+function clozeView(){
+ const q=round[idx%round.length],answer=q.a[q.c];
+ const prompt=`${q.q.replace(/\?$/,'')}: <strong>□ □ □ □</strong>`;
+ return `<div class="topline"><span class="eyebrow">${q.topic.toUpperCase()} · FILL THE GAP</span><span class="muted">${idx+1} / ${round.length}</span></div><div class="progress"><span style="width:${(idx+1)/round.length*100}%"></span></div><div class="question">${prompt}</div><p class="muted">Type the key term or phrase that answers the question.</p><form id="clozeForm" class="cloze-form"><input id="clozeInput" class="text-answer" type="text" autocomplete="off" autocapitalize="none" placeholder="Your answer…" value="${esc(clozeAnswer)}" ${clozeChecked?'disabled':''}><button class="btn" type="submit" ${clozeChecked?'disabled':''}>Check answer</button></form>${clozeChecked?`<div class="feedback ${isClozeCorrect(answer)?'':'bad'}"><b>${isClozeCorrect(answer)?'Correct!':'The expected answer is: '+esc(answer)}</b><p>${q.e}</p></div>${btn(idx===round.length-1?'Finish':'Next question →','next')}`:''}`
+}
+function norm(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function isClozeCorrect(answer){return norm(clozeAnswer)===norm(answer)}
+function pathwayView(){
+ let p=round[idx],opts=roundOptions;
+ return `<div class="eyebrow">${p.t.toUpperCase()} · PATHWAY ${idx+1}/${round.length}</div><p>Build the sequence by selecting each stage in the order you think it happens. Use ↑ and ↓ to rearrange.</p><div class="sequence-list">${order.map((v,i)=>`<div class="sequence-item"><b>${i+1}.</b><span>${esc(v)}</span><button data-move="${i}" ${answered?'disabled':''}>↑</button><button data-down="${i}" ${answered?'disabled':''}>↓</button></div>`).join('')}</div>${!answered?`<div class="choices" style="margin-top:14px">${opts.filter(x=>!order.includes(x)).map(x=>`<button class="choice" data-step="${esc(x)}">＋ ${esc(x)}</button>`).join('')}</div><div class="actions">${btn('Undo last','undo',true)}${btn('Check sequence','check')}</div>`:`<div class="feedback"><b>${scoreThis} / ${p.s.length} positions correct</b><p>${p.e}</p><p><b>Correct sequence:</b><br>${p.s.map((x,i)=>`${i+1}. ${esc(x)}`).join('<br>')}</p></div>${btn(idx===round.length-1?'Finish':'Next pathway →','next')}`}`
+}
+let roundOptions=[];
+function ladderView(){
+ let q=round[idx%round.length];
+ const ladders={3:11,8:17,15:25,22:32},snakes={14:5,27:18,34:24};
+ let tiles=Array.from({length:36},(_,i)=>i+1);
+ return `<div class="stats"><div class="stat"><strong>${position}/36</strong>Board position</div><div class="stat"><strong>${score}</strong>Correct answers</div></div><div class="ladder-board">${tiles.reverse().map(n=>`<div class="ladder-tile ${n===position?'current':''} ${n===36?'finish':''}">${n}${ladders[n]?`<small>🪜→${ladders[n]}</small>`:''}${snakes[n]?`<small>🐍→${snakes[n]}</small>`:''}</div>`).join('')}</div><div class="progress"><span style="width:${position/36*100}%"></span></div><p class="muted">Correct answers move forward two spaces. Incorrect answers move back one. Land on a ladder to climb or a snake to slide.</p><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice ${answered&&i===q.c?'correct':''} ${answered&&i===selected&&i!==q.c?'wrong':''}" data-choice="${i}" ${answered?'disabled':''}>${esc(a)}</button>`).join('')}</div>${answered?`<div class="feedback ${selected===q.c?'':'bad'}"><b>${esc(ladderMessage)}</b><p>${q.e}</p></div>${btn(position>=36?'Finish':'Next turn →','next')}`:''}`
+}
+function startMatch(){
+ const pool=shuffle(bank).slice(0,12);
+ matchPairs=pool.map(q=>({condition:q.topic,mechanism:q.e}));
+ matchDone=new Set();matchSelected=null;matchAttempts=0;
+}
+function matchView(){
+ const left=matchPairs.map((p,i)=>`<button class="match-card ${matchDone.has(i)?'matched':''} ${matchSelected===i?'picked':''}" data-match="${i}" ${matchDone.has(i)?'disabled':''}>${esc(p.condition)}</button>`).join('');
+ const right=shuffle(matchPairs.map((p,i)=>({i,text:p.mechanism}))).map(p=>`<button class="match-card mechanism ${matchDone.has(p.i)?'matched':''}" data-mechanism="${p.i}" ${matchDone.has(p.i)?'disabled':''}>${esc(p.text)}</button>`).join('');
+ return `<div class="topline"><span class="eyebrow">CONDITION ↔ MECHANISM</span><span class="muted">${matchDone.size} / ${matchPairs.length} pairs</span></div><div class="progress"><span style="width:${matchDone.size/matchPairs.length*100}%"></span></div><p>Tap a condition on the left, then tap its matching mechanism on the right.</p><div class="match-grid"><div><h3>Conditions</h3>${left}</div><div><h3>Mechanisms</h3>${right}</div></div>${matchSelected!==null?'<p class="muted">Now choose the matching mechanism.</p>':''}${matchDone.size===matchPairs.length?`<div class="feedback"><b>All pairs matched!</b><p>You completed ${matchAttempts} attempts.</p></div>${btn('Finish','finishMatch')}`:''}`
+}
+function clockView(){
+ let q=round[idx%round.length];
+ return `<div class="stats"><div class="stat"><strong id="timeleft">60</strong>Seconds</div><div class="stat"><strong>${clockScore}</strong>Points</div><div class="stat"><strong>${streak}</strong>Streak</div></div><div class="question">${q.q}</div><div class="choices">${q.a.map((a,i)=>`<button class="choice" data-choice="${i}">${esc(a)}</button>`).join('')}</div>`
+}
+function renderGame(){
+ screen='game';let content='';
+ if(game==='quiz')content=quizView();
+ else if(game==='cloze')content=clozeView();
+ else if(game==='match')content=matchView();
+ else if(game==='pathway')content=pathwayView();
+ else if(game==='ladder')content=ladderView();
+ else if(game==='clock')content=clockView();
+ shell(`<section class="panel"><div class="topline"><h2>${({quiz:'Quick-fire Quiz',cloze:'Fill in the Blanks',match:'Match the Mechanism',pathway:'Complete the Pathway',ladder:'Pathophysiology Ladder',clock:'Beat the Clock'})[game]}</h2>${btn('Exit','home',true)}</div>${content}${back()}</section>`)
+}
+function finish(){
+ if(game==='clock'){localStorage.paBest=Math.max(Number(localStorage.paBest||0),clockScore);shell(`<section class="panel"><h2>Time's up!</h2><div class="stat"><strong>${clockScore}</strong>Points</div><p>Final streak: ${streak}</p>${btn('Play again','replay')}${back()}</section>`)}
+ else{shell(`<section class="panel"><h2>Challenge complete</h2><div class="stat"><strong>${score}</strong>${game==='match'?'Pairs matched':'Points / marks'}</div><p>${game==='match'?`${matchAttempts} matching attempts`:`${score} points earned`}</p>${btn('Play again','replay')}${back()}</section>`)}
+}
+function choose(i){
+ if(answered)return;selected=i;answered=true;record();let q=round[idx%round.length];
+ if(i===q.c){score++;if(game==='ladder'){position=Math.min(36,position+2);ladderMessage='Correct — move forward two spaces!'}if(game==='clock'){streak++;clockScore+=10+(streak%3===0?5:0)}}
+ else{if(game==='clock')streak=0;if(game==='ladder'){position=Math.max(1,position-1);ladderMessage='Not quite — move back one space.'}}
+ if(game==='ladder'){const ladders={3:11,8:17,15:25,22:32},snakes={14:5,27:18,34:24};if(ladders[position]){ladderMessage+=` Ladder! Climb to ${ladders[position]}.`;position=ladders[position]}else if(snakes[position]){ladderMessage+=` Snake! Slide to ${snakes[position]}.`;position=snakes[position]}}
+ if(game==='ladder'&&position>=36){renderGame();finish();return}
+ renderGame()
+}
+function next(){
+ if(game==='clock'){if(Date.now()>=clockEnd){finish();return}idx++;selected=null;answered=false;round=round.concat(shuffle(bank));renderGame();return}
+ if(idx>=round.length-1){finish();return}
+ idx++;selected=null;answered=false;order=[];clozeAnswer='';clozeChecked=false;
+ if(game==='pathway')roundOptions=shuffle(round[idx].s);
+ renderGame()
+}
+function handle(action){
+ if(action==='home'){home()}
+ if(action==='next')next();
+ if(action==='replay')begin(game);
+ if(action==='undo'){order.pop();renderGame()}
+ if(action==='check'){if(order.length!==round[idx].s.length)return;answered=true;scoreThis=order.reduce((n,x,i)=>n+(x===round[idx].s[i]?1:0),0);score+=scoreThis;renderGame()}
+ if(action==='finishMatch')finish()
+}
+app.addEventListener('submit',e=>{
+ if(e.target.id==='clozeForm'){e.preventDefault();if(clozeChecked)return;clozeAnswer=document.getElementById('clozeInput').value;clozeChecked=true;record();if(isClozeCorrect(round[idx%round.length].a[round[idx%round.length].c]))score++;renderGame()}
+});
+app.addEventListener('click',e=>{
+ let g=e.target.closest('[data-game]');if(g){begin(g.dataset.game);return}
+ let a=e.target.closest('[data-act]');if(a){handle(a.dataset.act);return}
+ let c=e.target.closest('[data-choice]');if(c){choose(Number(c.dataset.choice));return}
+ let s=e.target.closest('[data-step]');if(s){order.push(s.dataset.step);renderGame();return}
+ let up=e.target.closest('[data-move]');if(up){let i=+up.dataset.move;if(i>0)[order[i-1],order[i]]=[order[i],order[i-1]];renderGame();return}
+ let dn=e.target.closest('[data-down]');if(dn){let i=+dn.dataset.down;if(i<order.length-1)[order[i+1],order[i]]=[order[i],order[i+1]];renderGame();return}
+ let m=e.target.closest('[data-match]');if(m){matchSelected=Number(m.dataset.match);renderGame();return}
+ let mech=e.target.closest('[data-mechanism]');if(mech){if(matchSelected===null)return;const target=Number(mech.dataset.mechanism);matchAttempts++;if(target===matchSelected){matchDone.add(target);record()}matchSelected=null;renderGame();return}
+});
+setInterval(()=>{if(game==='clock'&&screen==='game'){let el=document.getElementById('timeleft');if(el){let left=Math.max(0,Math.ceil((clockEnd-Date.now())/1000));el.textContent=left;if(left===0)finish()}}},250);
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 home();
